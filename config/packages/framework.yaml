@@ -8,6 +8,13 @@ framework:
     #esi: true
     #fragments: true
 
+    http_client:
+        scoped_clients:
+            legacy.client:
+                base_uri: '%env(LEGACY_API_URL)%'
+                timeout: 5
+                max_duration: 5
+
 when@test:
     framework:
         test: true
