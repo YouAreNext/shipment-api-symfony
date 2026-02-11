@@ -1,159 +1,119 @@
-# Lab 1: Basic CRUD Operations
+# Lab 2: JSON Mapping and Serialization
 
 ## Objective
 
-Create a REST API with basic CRUD operations for managing shipments.
+Learn to control JSON representation of your data using Symfony Serializer.
 
 ## Prerequisites
 
-Make sure the database is running:
+Make sure Lab 1 is complete and working:
 
 ```bash
 docker compose up -d training-database
-composer install
+php bin/console doctrine:schema:update --force
+php bin/console doctrine:fixtures:load --no-interaction
+php -S localhost:8080 -t public
 ```
 
 ## Tasks
 
-### 1. Create the Shipment Entity
+### 1. Rename JSON Fields — `#[SerializedName]`
 
-Create `src/Entity/Shipment.php` with the following fields:
-
-| Field | Type | Constraints |
-|-------|------|-------------|
-| `id` | `int` (auto-generated) | Primary key |
-| `destination` | `string(255)` | Not nullable |
-| `weight` | `float` | Not nullable |
-| `status` | `string(50)` | Not nullable |
-| `shippingDate` | `date` | Not nullable |
-
-Use Doctrine ORM attributes (`#[ORM\Entity]`, `#[ORM\Column]`, etc.) to map the entity to a `shipments` table.
-
-> **PHP/Symfony note:** Unlike Java annotations (`@Entity`), PHP uses native attributes with the `#[...]` syntax (available since PHP 8.0).
-
-### 2. Create the Repository
-
-Create `src/Repository/ShipmentRepository.php` extending `ServiceEntityRepository`.
-
-> **PHP/Symfony note:** Unlike Spring Data JPA's `JpaRepository<T, ID>` interface that auto-generates methods, Doctrine repositories are concrete classes. Basic methods like `find()`, `findAll()`, `findBy()` are inherited from the base class.
-
-### 3. Create the DTOs
-
-Create two DTOs using `readonly class` with constructor promotion:
-
-- `src/Dto/ShipmentSummaryDto.php` — fields: `id`, `destination`, `status`
-- `src/Dto/ShipmentDetailDto.php` — fields: `id`, `destination`, `weight`, `status`, `shippingDate`
-
-> **PHP/Symfony note:** PHP 8.2 `readonly class` with constructor promotion replaces Java's Lombok `@Data`/`@Builder`. No getters/setters needed — public readonly properties are immutable by design.
->
-> ```php
-> readonly class ShipmentSummaryDto
-> {
->     public function __construct(
->         public int $id,
->         public string $destination,
->         public string $status,
->     ) {}
-> }
-> ```
-
-### 4. Create the Mapper
-
-Create `src/Mapper/ShipmentMapper.php` with static methods:
-- `toSummaryDto(Shipment $entity): ShipmentSummaryDto`
-- `toDetailDto(Shipment $entity): ShipmentDetailDto`
-- `toEntity(ShipmentDetailDto $dto): Shipment`
-
-### 5. Create the Service
-
-Create `src/Service/ShipmentService.php` with methods:
-- `findAll(): array` — returns all shipments as `ShipmentSummaryDto[]`
-- `findById(int $id): ShipmentDetailDto` — returns one shipment or throws `NotFoundHttpException`
-- `create(ShipmentDetailDto $dto): ShipmentDetailDto` — creates and persists a new shipment
-
-Inject `ShipmentRepository` via constructor. Symfony's autowiring will handle dependency injection automatically.
-
-> **PHP/Symfony note:** No `@Service` annotation needed! Any class in `src/` is automatically registered as a service in Symfony's DI container.
-
-### 6. Create the Controller
-
-Create `src/Controller/ShipmentController.php` extending `AbstractController`:
-
-| Method | Route | Description | Response Code |
-|--------|-------|-------------|---------------|
-| `GET` | `/api/v1/shipments` | List all shipments | 200 |
-| `GET` | `/api/v1/shipments/{id}` | Get shipment details | 200 / 404 |
-| `POST` | `/api/v1/shipments` | Create a shipment | 201 |
-
-Use `#[Route]` attributes for routing.
-
-> **PHP/Symfony note:** Return responses explicitly with `$this->json($data, Response::HTTP_CREATED)`. Unlike Spring Boot's implicit `@ResponseBody`, Symfony requires you to build the response object.
-
-### 7. Create Data Fixtures
-
-Create `src/DataFixtures/ShipmentFixtures.php` to seed initial data.
-
-Load them with:
-```bash
-php bin/console doctrine:fixtures:load
-```
-
-> **PHP/Symfony note:** Doctrine Fixtures are PHP code, not SQL files like Spring Boot's `data.sql`. This allows using Faker, building complex relationships, and reusing fixture logic.
-
-### 8. Create the Database Schema
-
-Run:
-```bash
-php bin/console doctrine:schema:update --force
-```
-
-### 9. Write Tests
-
-Create `tests/Controller/ShipmentControllerTest.php` extending `WebTestCase`:
+Update `ShipmentDetailDto` to use custom JSON field names:
 
 ```php
-class ShipmentControllerTest extends WebTestCase
-{
-    public function testGetAllShipments(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/api/v1/shipments');
+use Symfony\Component\Serializer\Attribute\SerializedName;
 
-        $this->assertResponseIsSuccessful();
-        $this->assertResponseHeaderSame('content-type', 'application/json');
-    }
+#[SerializedName('shipment_id')]
+public ?int $id,
+
+#[SerializedName('destination_city')]
+public string $destination,
+
+#[SerializedName('weight_kg')]
+public float $weight,
+```
+
+> **PHP/Symfony note:** `#[SerializedName]` is the equivalent of Jackson's `@JsonProperty`. Unlike Jackson, the Symfony Serializer separates the process into two stages: **Normalizer** (object ↔ array) and **Encoder** (array ↔ JSON/XML/CSV). This allows the same normalization rules to work across multiple output formats.
+
+### 2. Hide Sensitive Fields — `#[Ignore]`
+
+Add an `internalNotes` field to the DTO and hide it from JSON output:
+
+```php
+use Symfony\Component\Serializer\Attribute\Ignore;
+
+#[Ignore]
+public ?string $internalNotes = null,
+```
+
+> **PHP/Symfony note:** `#[Ignore]` replaces Jackson's `@JsonIgnore`.
+
+### 3. Format Dates — `#[Context]`
+
+Control date format in JSON output:
+
+```php
+use Symfony\Component\Serializer\Attribute\Context;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
+
+#[Context([DateTimeNormalizer::FORMAT_KEY => 'd-M-Y'])]
+public \DateTimeInterface $shippingDate,
+```
+
+> **PHP/Symfony note:** `#[Context]` is more flexible than Jackson's `@JsonFormat`. It can set any serialization context directly on the property, not just date formats.
+
+### 4. Create ShipmentStatus Enum
+
+Create `src/Enum/ShipmentStatus.php` as a PHP 8.1 backed enum:
+
+```php
+enum ShipmentStatus: string
+{
+    case PLANNED = 'planned';
+    case CONFIRMED = 'confirmed';
+    case SHIPPED = 'shipped';
+    case DELIVERED = 'delivered';
 }
 ```
 
-> **PHP/Symfony note:** `WebTestCase::createClient()` is the equivalent of Spring's `MockMvc`. It simulates HTTP requests without starting a real server.
+Update the Entity and DTOs to use `ShipmentStatus` instead of `string`.
 
-### 10. Verify
+> **PHP/Symfony note:** PHP 8.1 native enums with `BackedEnum` are automatically serialized to their string/int value by Symfony Serializer. No need for `@JsonValue`/`@JsonCreator` like in Java.
+
+### 5. Handle Field Aliases (Bonus)
+
+Create a custom denormalizer to accept `weight_lbs` as an alias for `weight_kg`:
+
+```php
+// src/Serializer/WeightAliasDenormalizer.php
+```
+
+> **PHP/Symfony note:** There is no direct equivalent of Jackson's `@JsonAlias`. Instead, you create a custom denormalizer — this demonstrates the extensibility of Symfony's Serializer architecture.
+
+### 6. Update the Controller
+
+Update `ShipmentController` to use `SerializerInterface` for JSON serialization instead of `$this->json()`:
+
+```php
+public function __construct(
+    private ShipmentService $shipmentService,
+    private SerializerInterface $serializer,
+) {}
+```
+
+### 7. Verify
 
 ```bash
-# Create schema
-php bin/console doctrine:schema:update --force
-
-# Load fixtures
-php bin/console doctrine:fixtures:load --no-interaction
-
-# Start dev server
-php -S localhost:8080 -t public
-
-# Test endpoints
-curl http://localhost:8080/api/v1/shipments
+# Test renamed fields
 curl http://localhost:8080/api/v1/shipments/1
+# Should return: {"shipment_id": 1, "destination_city": "Paris", "weight_kg": 2.5, ...}
+
+# Test enum serialization
+curl -X POST http://localhost:8080/api/v1/shipments \
+  -H "Content-Type: application/json" \
+  -d '{"destination_city": "Rome", "weight_kg": 3.0, "status": "planned", "shippingDate": "01-Apr-2025"}'
 
 # Run tests
 php bin/phpunit
-```
-
-## Bonus Challenges
-
-### Handle with Care
-Add a `fragile` (boolean) field to the `Shipment` entity. Run `php bin/console doctrine:schema:update --dump-sql` to see the generated SQL, then `--force` to apply. This demonstrates Doctrine's schema diff — similar to Hibernate's `ddl-auto=update`.
-
-### Teapot Challenge
-Create an endpoint that returns HTTP 418 (I'm a teapot):
-```php
-return new Response("I'm a teapot", Response::HTTP_I_AM_A_TEAPOT);
 ```
