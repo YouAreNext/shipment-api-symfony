@@ -1,4 +1,43 @@
-# Lab 2: JSON Mapping and Serialization
+# Training Instructions
+
+## Lab 1: Basic CRUD (Recap)
+
+In this lab, you established the foundation of the Shipment API.
+
+### 1.0 Setup
+
+- **Domain**: Created `Shipment` entity with fields: `id`, `destination`, `weight`, `status`.
+- **DTOs**:
+    - `ShipmentSummaryDto` with fields: `id`, `destination`, `weight`
+    - `ShipmentDetailDto` with fields: `id`, `destination`, `weight`, `status`
+- **Mapper**: Created `ShipmentMapper` to convert between entities and DTOs.
+- **Service**: Created `ShipmentService` to handle business logic.
+- **Controller**: Created `ShipmentController` with `#[Route]` attributes.
+
+### 1.1 Implementation
+
+- **Endpoints**:
+    - Implemented `GET /api/v1/shipments`
+    - Implemented `GET /api/v1/shipments/{id}`
+    - Implemented `POST /api/v1/shipments`
+- **DTO Usage**:
+    - `GET /shipments` returns `ShipmentSummaryDto`
+    - `GET /shipments/{id}` returns `ShipmentDetailDto`
+    - `POST /shipments` accepts and returns `ShipmentDetailDto`
+- **Error Handling**:
+    - Returned 404 if ID not found.
+
+---
+
+## Lab 2: JSON Mapping and Serialization
+
+**Goal**: Implement automated mapping of JSON data to PHP objects (DTOs) and vice-versa using Symfony Serializer.
+
+**Why?**
+
+- **Integrity**: Consistent mapping ensures data integrity.
+- **Contract**: DTOs define the API contract.
+- **Efficiency**: Automated mapping avoids manual parsing.
 
 ## Objective
 
@@ -57,7 +96,7 @@ Control date format in JSON output:
 use Symfony\Component\Serializer\Attribute\Context;
 use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
-#[Context([DateTimeNormalizer::FORMAT_KEY => 'd-M-Y'])]
+#[Context([DateTimeNormalizer::FORMAT_KEY => 'd-m-Y'])]
 public \DateTimeInterface $shippingDate,
 ```
 
@@ -70,9 +109,10 @@ Create `src/Enum/ShipmentStatus.php` as a PHP 8.1 backed enum:
 ```php
 enum ShipmentStatus: string
 {
+    case PENDING = 'pending';
+    case SHIPPED = 'shipped';
     case PLANNED = 'planned';
     case CONFIRMED = 'confirmed';
-    case SHIPPED = 'shipped';
     case DELIVERED = 'delivered';
 }
 ```
