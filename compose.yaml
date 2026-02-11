@@ -1,0 +1,42 @@
+services:
+  shipment-api-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8080:80"
+    environment:
+      APP_ENV: prod
+      DATABASE_URL: "postgresql://user:password@training-database:5432/trainingdb?serverVersion=14&charset=utf8"
+      LEGACY_API_URL: "http://external-legacy-api:8080"
+    depends_on:
+      training-database:
+        condition: service_healthy
+      external-legacy-api:
+        condition: service_started
+
+  training-database:
+    image: postgres:14-alpine
+    environment:
+      POSTGRES_DB: trainingdb
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-d", "trainingdb", "-U", "user"]
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:rw
+
+  external-legacy-api:
+    image: wiremock/wiremock:3.7.0
+    ports:
+      - "8081:8080"
+    volumes:
+      - ./mock-data/wiremock:/home/wiremock:ro
+
+volumes:
+  postgres_data:
