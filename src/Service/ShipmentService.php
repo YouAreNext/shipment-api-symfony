@@ -37,35 +37,22 @@ class ShipmentService
             throw new NotFoundHttpException("Shipment with id $id not found");
         }
 
-        // Enrich with legacy data (if available)
-        $legacyInfo = $this->legacyClient->getShipmentInfo((string) $id);
-
-        $dto = ShipmentMapper::toDetailDto($shipment);
-
-        if ($legacyInfo !== null) {
-            // Store legacy info in internalNotes for demonstration
-            $dto = new ShipmentDetailDto(
-                id: $dto->id,
-                destination: $dto->destination,
-                weight: $dto->weight,
-                status: $dto->status,
-                shippingDate: $dto->shippingDate,
-                internalNotes: sprintf('Carrier: %s, Tracking: %s',
-                    $legacyInfo['carrier'] ?? 'unknown',
-                    $legacyInfo['trackingId'] ?? 'unknown',
-                ),
-            );
-        }
-
-        return $dto;
+        return ShipmentMapper::toDetailDto($shipment);
     }
 
     public function create(ShipmentDetailDto $dto): ShipmentDetailDto
     {
+        // 1. Save to Local DB (The "Modern" part)
         $shipment = ShipmentMapper::toEntity($dto);
 
         $this->entityManager->persist($shipment);
         $this->entityManager->flush();
+
+        // 2. Notify Legacy (The "Integration" part)
+        $legacyResponse = $this->legacyClient->notifyShipment(
+            $shipment->getDestination(),
+            $shipment->getWeight(),
+        );
 
         return ShipmentMapper::toDetailDto($shipment);
     }

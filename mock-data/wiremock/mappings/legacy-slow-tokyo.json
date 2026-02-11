@@ -1,18 +1,21 @@
 {
   "priority": 1,
   "request": {
-    "method": "GET",
-    "url": "/api/legacy/shipments/tokyo"
+    "method": "POST",
+    "url": "/legacy/shipments",
+    "bodyPatterns": [
+      {
+        "contains": "Tokyo"
+      }
+    ]
   },
   "response": {
     "status": 200,
-    "headers": {
-      "Content-Type": "application/json"
-    },
+    "fixedDelayMilliseconds": 10000,
     "jsonBody": {
-      "trackingId": "TOKYO-001",
-      "carrier": "Japan Post"
-    },
-    "fixedDelayMilliseconds": 10000
+      "legacy_id": "LEG-TOKYO-SLOW",
+      "status": "DELAYED",
+      "message": "Processed after heavy load."
+    }
   }
 }

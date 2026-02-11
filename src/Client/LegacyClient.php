@@ -2,7 +2,6 @@
 
 namespace App\Client;
 
-use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -12,16 +11,25 @@ class LegacyClient
         private HttpClientInterface $legacyClient,
     ) {}
 
-    public function getShipmentInfo(string $trackingId): ?array
+    public function notifyShipment(string $destination, float $weight): string
     {
         try {
-            $response = $this->legacyClient->request('GET', '/api/legacy/shipments/' . $trackingId);
+            $response = $this->legacyClient->request('POST', '/legacy/shipments', [
+                'json' => [
+                    'destination' => $destination,
+                    'weight' => $weight,
+                ],
+            ]);
 
-            return $response->toArray();
+            if ($response->getStatusCode() >= 400) {
+                throw new \RuntimeException('Legacy System Error: ' . $response->getStatusCode());
+            }
+
+            return $response->getContent();
         } catch (TransportExceptionInterface $e) {
-            return null;
+            return 'Legacy notification pending (System Unavailable)';
         } catch (\Exception $e) {
-            return null;
+            return 'Legacy notification pending (System Unavailable)';
         }
     }
 }

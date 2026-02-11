@@ -1,7 +1,7 @@
 {
   "request": {
-    "method": "GET",
-    "urlPattern": "/api/legacy/shipments/.*"
+    "method": "POST",
+    "url": "/legacy/shipments"
   },
   "response": {
     "status": 200,
@@ -9,10 +9,9 @@
       "Content-Type": "application/json"
     },
     "jsonBody": {
-      "trackingId": "ABC123",
-      "carrier": "DHL",
-      "estimatedDelivery": "2025-04-15",
-      "lastLocation": "Distribution Center"
+      "legacy_id": "LEG-9999",
+      "status": "RECEIVED",
+      "message": "Shipment registered in Mainframe."
     }
   }
 }

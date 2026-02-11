@@ -1,150 +1,148 @@
-# Lab 5: Advanced Topics
+# Training Instructions
 
-## Objective
+## Lab 1: Basic CRUD (Recap)
 
-Learn production-ready practices: Doctrine Migrations, Monolog logging, health checks, and environment-specific configuration.
+- **Setup**: Created `Shipment` entity and `ShipmentController`.
+- **Implementation**: Implemented GET and POST endpoints.
+- **Bonuses**: "Handle with Care" (fragile field) and "Teapot Challenge".
 
-## Prerequisites
+## Lab 2: Enums and JSON (Recap)
 
-Make sure Lab 4 is complete and working:
+- **Enums**: Created `ShipmentStatus` (`PENDING`, `SHIPPED`, `PLANNED`, `CONFIRMED`, `DELIVERED`).
+- **JSON**: Used `#[SerializedName]` for field renaming and `#[Ignore]` for hiding sensitive data.
+- **Bonus**: Custom denormalizer for field aliases.
 
-```bash
-docker compose up -d training-database external-legacy-api
-php bin/console doctrine:schema:update --force
-php bin/console doctrine:fixtures:load --no-interaction
-php -S localhost:8080 -t public
-```
+## Lab 3: Validation (Recap)
 
-## Tasks
+- **Validation**: Added `#[Assert\NotBlank]`, `#[Assert\Positive]`, `#[Assert\NotNull]` to `ShipmentDetailDto`.
+- **Controller**: Enabled validation with `#[MapRequestPayload]`.
+- **Error Handling**: Created `ExceptionListener` to handle `ValidationFailedException`.
+- **Bonus**: Custom error structure.
 
-### 1. Switch to Doctrine Migrations
+---
 
-Stop using `doctrine:schema:update` and switch to proper migrations:
+## Lab 4: External API Integration
 
-```bash
-# Generate migration from current Entity diff
-php bin/console doctrine:migrations:diff
+**Objective**: Implement a PHP service that acts as a client to consume an external API, focusing on robust error handling and timeout configuration.
 
-# Run the migration
-php bin/console doctrine:migrations:migrate
-```
+### Lab 4.1: Symfony HttpClient (Theory)
 
-> **PHP/Symfony note:** `doctrine:migrations:diff` auto-generates SQL migration files from the difference between your Entity classes and the current database schema. This is more production-safe than Hibernate's `ddl-auto=update` because migrations are versioned, reviewable, and reversible.
+We will use Symfony's `HttpClient` component with scoped clients.
 
-### 2. Configure Monolog Logging
+**Key Steps:**
 
-```bash
-composer require symfony/monolog-bundle
-```
+1.  **Configure the Client**: Define a scoped client in `config/packages/framework.yaml`
+2.  **Inject the Client**: Type-hint `HttpClientInterface` with the matching variable name
+3.  **Send a Request**: `$client->request('POST', '/path', ['json' => $data])`
 
-Add logging to `LegacyClient`:
+> **PHP/Symfony note:** Unlike Java's `HttpClient` which requires manual creation, Symfony scoped clients are configured in YAML and automatically injected by variable name. Responses are lazy — no blocking until you access the body.
 
-```php
-public function __construct(
-    private HttpClientInterface $legacyClient,
-    private LoggerInterface $logger,
-) {}
+### Lab 4.2: Exercise - Implementing the Client
 
-public function getShipmentInfo(string $trackingId): ?array
-{
-    $this->logger->info('Calling legacy API for tracking ID: {id}', ['id' => $trackingId]);
-    // ...
-}
-```
+#### Task 1: Build the Service
 
-Configure JSON logging for production in `config/packages/monolog.yaml`:
+Create a new service to handle external calls.
+
+1.  Create a class `LegacyClient` in your `Client` directory.
+2.  Add a method `public function notifyShipment(string $destination, float $weight): string`
+
+#### Task 2: Implement the Call
+
+Use Symfony HttpClient to call the legacy API.
+
+1.  Add `LEGACY_API_URL=http://localhost:8081` to `.env`
+2.  Configure a scoped client in `config/packages/framework.yaml`:
 
 ```yaml
-when@prod:
-    monolog:
-        handlers:
-            main:
-                type: stream
-                path: '%kernel.logs_dir%/%kernel.environment%.log'
-                level: info
-                formatter: monolog.formatter.json
+framework:
+    http_client:
+        scoped_clients:
+            legacy.client:
+                base_uri: '%env(LEGACY_API_URL)%'
+                timeout: 5
+                max_duration: 5
 ```
 
-> **PHP/Symfony note:** Monolog is the standard logging library for Symfony, equivalent to SLF4J + Logback in Java. It supports channels, handlers, and formatters.
-
-### 3. Create a Health Check Endpoint
-
-Create `src/Controller/HealthController.php`:
+3.  Inject the client and make a POST request:
 
 ```php
-#[Route('/api/health')]
-class HealthController extends AbstractController
+class LegacyClient
 {
-    #[Route('', methods: ['GET'])]
-    public function health(Connection $connection, LegacyClient $legacyClient): JsonResponse
+    public function __construct(
+        private HttpClientInterface $legacyClient,
+    ) {}
+
+    public function notifyShipment(string $destination, float $weight): string
     {
-        $checks = [];
+        $response = $this->legacyClient->request('POST', '/legacy/shipments', [
+            'json' => [
+                'destination' => $destination,
+                'weight' => $weight,
+            ],
+        ]);
 
-        // Check database
-        try {
-            $connection->executeQuery('SELECT 1');
-            $checks['database'] = 'UP';
-        } catch (\Exception $e) {
-            $checks['database'] = 'DOWN';
-        }
-
-        // Check legacy API
-        $legacyInfo = $legacyClient->getShipmentInfo('health-check');
-        $checks['legacyApi'] = $legacyInfo !== null ? 'UP' : 'DOWN';
-
-        $allUp = !in_array('DOWN', $checks);
-
-        return $this->json(
-            ['status' => $allUp ? 'UP' : 'DOWN', 'checks' => $checks],
-            $allUp ? 200 : 503,
-        );
+        return $response->getContent();
     }
 }
 ```
 
-> **PHP/Symfony note:** Unlike Spring Boot Actuator, Symfony has no built-in health check system. You create it manually or use third-party bundles. This is a good example of Symfony's "less magic, more explicit" philosophy.
+> **PHP/Symfony note:** `$response->getContent()` automatically throws on 4xx/5xx status codes. In Java, you must check `response.statusCode()` manually.
 
-### 4. Environment-Specific Configuration
+#### Task 3: Configure Timeouts
 
-Explore Symfony's `.env` hierarchy:
+Production systems need timeouts to avoid hanging forever.
 
+1.  The scoped client already defines `timeout: 5` (connect) and `max_duration: 5` (total).
+2.  WireMock mapping `legacy-slow-tokyo.json` simulates a 10-second delay for Tokyo shipments.
+
+#### Task 4: Handle Remote Errors
+
+What if the API is down or returns an error?
+
+1.  Wrap the call in a try/catch for `TransportExceptionInterface` (timeouts, DNS errors).
+2.  Catch generic `\Exception` for HTTP errors (4xx/5xx).
+3.  Return a fallback message when the legacy system is unreachable.
+
+### Lab 4.3: WireMock Mappings
+
+Create mock responses in `mock-data/wiremock/mappings/`:
+
+**`legacy-success.json`** — returns a success response for any POST:
+```json
+{
+  "request": { "method": "POST", "url": "/legacy/shipments" },
+  "response": { "status": 200, "jsonBody": { "legacy_id": "LEG-9999", "status": "RECEIVED", "message": "Shipment registered in Mainframe." } }
+}
 ```
-.env              -> Default values (committed)
-.env.local        -> Local overrides (NOT committed)
-.env.test         -> Test defaults (committed)
-.env.test.local   -> Local test overrides (NOT committed)
+
+**`legacy-slow-tokyo.json`** — simulates a timeout for Tokyo shipments:
+```json
+{
+  "priority": 1,
+  "request": { "method": "POST", "url": "/legacy/shipments", "bodyPatterns": [{ "contains": "Tokyo" }] },
+  "response": { "status": 200, "fixedDelayMilliseconds": 10000, "jsonBody": { "legacy_id": "LEG-TOKYO-SLOW", "status": "DELAYED" } }
+}
 ```
 
-Use `when@test` / `when@prod` in YAML configs:
+### Lab 4.4: Integration
 
-```yaml
-# config/packages/doctrine.yaml
-when@test:
-    doctrine:
-        dbal:
-            dbname_suffix: '_test'
+Integrate `LegacyClient` into `ShipmentService.create()` to notify the legacy system when a new shipment is created.
 
-when@prod:
-    doctrine:
-        orm:
-            auto_generate_proxy_classes: false
-```
-
-> **PHP/Symfony note:** Symfony's `.env` hierarchy (`.env` -> `.env.local` -> `.env.{APP_ENV}` -> `.env.{APP_ENV}.local`) is more flexible than Spring Boot's `application-{profile}.properties`. The `when@` syntax in YAML is equivalent to Spring's profile-specific configuration.
-
-### 5. Verify
+### Lab 4.5: Verify
 
 ```bash
-# Test migrations
-php bin/console doctrine:migrations:diff
-php bin/console doctrine:migrations:migrate --no-interaction
+# Start WireMock
+docker compose up -d training-database external-legacy-api
 
-# Test health endpoint
-curl http://localhost:8080/api/health
+# Create a shipment (should notify legacy)
+curl -X POST http://localhost:8080/api/v1/shipments \
+  -H "Content-Type: application/json" \
+  -d '{"destination_city": "Lyon", "weight_kg": 10.5, "status": "planned", "shipping_date": "25-03-2025"}'
 
-# Check logs
-cat var/log/dev.log | tail -20
-
-# Run all tests
+# Run tests
 php bin/phpunit
 ```
+
+### Bonus Exercise (Lab 4)
+
+- **Typed Response**: Instead of returning `String`, create a DTO for the legacy response and use Symfony Serializer to deserialize the JSON response into a PHP object.
