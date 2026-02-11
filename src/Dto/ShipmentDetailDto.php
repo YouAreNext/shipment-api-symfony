@@ -26,7 +26,8 @@ readonly class ShipmentDetailDto
         #[Assert\NotNull(message: 'Status is required')]
         public ShipmentStatus $status = ShipmentStatus::PLANNED,
 
-        #[Context([DateTimeNormalizer::FORMAT_KEY => 'd-M-Y'])]
+        #[SerializedName('shipping_date')]
+        #[Context([DateTimeNormalizer::FORMAT_KEY => 'd-m-Y'])]
         public ?\DateTimeInterface $shippingDate = null,
 
         #[Ignore]

@@ -13,7 +13,8 @@ class ShipmentMapper
         return new ShipmentSummaryDto(
             id: $entity->getId(),
             destination: $entity->getDestination(),
-            status: $entity->getStatus(),
+            weight: $entity->getWeight(),
+            shippingDate: $entity->getShippingDate(),
         );
     }
 

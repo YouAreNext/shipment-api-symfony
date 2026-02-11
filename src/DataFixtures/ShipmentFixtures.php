@@ -12,11 +12,10 @@ class ShipmentFixtures extends Fixture
     public function load(ObjectManager $manager): void
     {
         $shipments = [
-            ['destination' => 'Paris', 'weight' => 2.5, 'status' => ShipmentStatus::PLANNED, 'date' => '2025-03-15'],
-            ['destination' => 'London', 'weight' => 5.0, 'status' => ShipmentStatus::CONFIRMED, 'date' => '2025-03-20'],
-            ['destination' => 'Berlin', 'weight' => 1.2, 'status' => ShipmentStatus::SHIPPED, 'date' => '2025-03-10'],
-            ['destination' => 'Tokyo', 'weight' => 10.0, 'status' => ShipmentStatus::DELIVERED, 'date' => '2025-02-28'],
-            ['destination' => 'New York', 'weight' => 3.7, 'status' => ShipmentStatus::PLANNED, 'date' => '2025-04-01'],
+            ['destination' => 'New York', 'weight' => 12.5, 'status' => ShipmentStatus::SHIPPED, 'date' => '2023-10-25'],
+            ['destination' => 'Tokyo', 'weight' => 5.0, 'status' => ShipmentStatus::PENDING, 'date' => '2023-12-01'],
+            ['destination' => 'Paris', 'weight' => 2.3, 'status' => ShipmentStatus::DELIVERED, 'date' => '2023-09-15'],
+            ['destination' => 'London', 'weight' => 15.0, 'status' => ShipmentStatus::PENDING, 'date' => '2023-11-10'],
         ];
 
         foreach ($shipments as $data) {
