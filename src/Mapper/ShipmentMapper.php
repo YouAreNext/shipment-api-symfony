@@ -24,7 +24,7 @@ class ShipmentMapper
             destination: $entity->getDestination(),
             weight: $entity->getWeight(),
             status: $entity->getStatus(),
-            shippingDate: $entity->getShippingDate()->format('Y-m-d'),
+            shippingDate: $entity->getShippingDate(),
         );
     }
 
@@ -34,7 +34,11 @@ class ShipmentMapper
         $entity->setDestination($dto->destination);
         $entity->setWeight($dto->weight);
         $entity->setStatus($dto->status);
-        $entity->setShippingDate(new \DateTime($dto->shippingDate));
+        $entity->setShippingDate(
+            $dto->shippingDate instanceof \DateTimeInterface
+                ? $dto->shippingDate
+                : new \DateTime('now')
+        );
 
         return $entity;
     }

@@ -1,12 +1,12 @@
-# Lab 2: JSON Mapping and Serialization
+# Lab 3: Validation and API Documentation
 
 ## Objective
 
-Learn to control JSON representation of your data using Symfony Serializer.
+Add input validation and auto-generated API documentation.
 
 ## Prerequisites
 
-Make sure Lab 1 is complete and working:
+Make sure Lab 2 is complete and working:
 
 ```bash
 docker compose up -d training-database
@@ -17,102 +17,116 @@ php -S localhost:8080 -t public
 
 ## Tasks
 
-### 1. Rename JSON Fields — `#[SerializedName]`
+### 1. Add Validation Constraints
 
-Update `ShipmentDetailDto` to use custom JSON field names:
-
-```php
-use Symfony\Component\Serializer\Attribute\SerializedName;
-
-#[SerializedName('shipment_id')]
-public ?int $id,
-
-#[SerializedName('destination_city')]
-public string $destination,
-
-#[SerializedName('weight_kg')]
-public float $weight,
-```
-
-> **PHP/Symfony note:** `#[SerializedName]` is the equivalent of Jackson's `@JsonProperty`. Unlike Jackson, the Symfony Serializer separates the process into two stages: **Normalizer** (object ↔ array) and **Encoder** (array ↔ JSON/XML/CSV). This allows the same normalization rules to work across multiple output formats.
-
-### 2. Hide Sensitive Fields — `#[Ignore]`
-
-Add an `internalNotes` field to the DTO and hide it from JSON output:
+Update `ShipmentDetailDto` with Symfony Validator constraints:
 
 ```php
-use Symfony\Component\Serializer\Attribute\Ignore;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Ignore]
-public ?string $internalNotes = null,
-```
-
-> **PHP/Symfony note:** `#[Ignore]` replaces Jackson's `@JsonIgnore`.
-
-### 3. Format Dates — `#[Context]`
-
-Control date format in JSON output:
-
-```php
-use Symfony\Component\Serializer\Attribute\Context;
-use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
-
-#[Context([DateTimeNormalizer::FORMAT_KEY => 'd-M-Y'])]
-public \DateTimeInterface $shippingDate,
-```
-
-> **PHP/Symfony note:** `#[Context]` is more flexible than Jackson's `@JsonFormat`. It can set any serialization context directly on the property, not just date formats.
-
-### 4. Create ShipmentStatus Enum
-
-Create `src/Enum/ShipmentStatus.php` as a PHP 8.1 backed enum:
-
-```php
-enum ShipmentStatus: string
+readonly class ShipmentDetailDto
 {
-    case PLANNED = 'planned';
-    case CONFIRMED = 'confirmed';
-    case SHIPPED = 'shipped';
-    case DELIVERED = 'delivered';
+    public function __construct(
+        #[SerializedName('shipment_id')]
+        public ?int $id,
+
+        #[Assert\NotBlank(message: 'Destination is required')]
+        #[SerializedName('destination_city')]
+        public string $destination,
+
+        #[Assert\Positive(message: 'Weight must be positive')]
+        #[SerializedName('weight_kg')]
+        public float $weight,
+
+        #[Assert\NotNull(message: 'Status is required')]
+        public ShipmentStatus $status,
+
+        // ...
+    ) {}
 }
 ```
 
-Update the Entity and DTOs to use `ShipmentStatus` instead of `string`.
+> **PHP/Symfony note:** Symfony Validator constraints (`#[Assert\NotBlank]`) are almost identical to Jakarta Bean Validation (`@NotBlank`). Same concepts, different syntax — PHP attributes vs Java annotations.
 
-> **PHP/Symfony note:** PHP 8.1 native enums with `BackedEnum` are automatically serialized to their string/int value by Symfony Serializer. No need for `@JsonValue`/`@JsonCreator` like in Java.
+### 2. Apply Validation in the Controller
 
-### 5. Handle Field Aliases (Bonus)
-
-Create a custom denormalizer to accept `weight_lbs` as an alias for `weight_kg`:
+Use `#[MapRequestPayload]` for automatic deserialization + validation:
 
 ```php
-// src/Serializer/WeightAliasDenormalizer.php
+use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
+
+#[Route('', methods: ['POST'])]
+public function create(#[MapRequestPayload] ShipmentDetailDto $dto): JsonResponse
+{
+    // dto is already deserialized and validated
+    // If validation fails, Symfony automatically returns 422
+}
 ```
 
-> **PHP/Symfony note:** There is no direct equivalent of Jackson's `@JsonAlias`. Instead, you create a custom denormalizer — this demonstrates the extensibility of Symfony's Serializer architecture.
+> **PHP/Symfony note:** `#[MapRequestPayload]` (Symfony 6.3+) is the equivalent of `@Valid @RequestBody` in Spring. It combines deserialization and validation in one step. On failure, it throws `ValidationFailedException` instead of Spring's `MethodArgumentNotValidException`.
 
-### 6. Update the Controller
+### 3. Create an Exception Listener
 
-Update `ShipmentController` to use `SerializerInterface` for JSON serialization instead of `$this->json()`:
+Create `src/EventListener/ExceptionListener.php` to handle errors uniformly:
 
 ```php
-public function __construct(
-    private ShipmentService $shipmentService,
-    private SerializerInterface $serializer,
-) {}
+use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
+
+#[AsEventListener(event: KernelEvents::EXCEPTION)]
+class ExceptionListener
+{
+    public function onKernelException(ExceptionEvent $event): void
+    {
+        // Handle NotFoundHttpException -> 404
+        // Handle ValidationFailedException -> 422
+        // Handle other exceptions -> 500
+    }
+}
 ```
 
-### 7. Verify
+> **PHP/Symfony note:** Symfony uses the Kernel Event system instead of Spring's `@RestControllerAdvice`. You subscribe to `kernel.exception` events using `#[AsEventListener]`. This is more explicit — you must subscribe to the event, whereas Spring uses a declarative annotation-based approach.
+
+### 4. Install NelmioApiDocBundle
 
 ```bash
-# Test renamed fields
-curl http://localhost:8080/api/v1/shipments/1
-# Should return: {"shipment_id": 1, "destination_city": "Paris", "weight_kg": 2.5, ...}
+composer require nelmio/api-doc-bundle
+```
 
-# Test enum serialization
+### 5. Add OpenAPI Annotations
+
+```php
+use OpenApi\Attributes as OA;
+
+#[OA\Tag(name: 'Shipments')]
+class ShipmentController
+{
+    #[OA\Response(response: 200, description: 'List of all shipments')]
+    #[Route('', methods: ['GET'])]
+    public function index(): JsonResponse { ... }
+
+    #[OA\Response(response: 200, description: 'Shipment details')]
+    #[OA\Response(response: 404, description: 'Shipment not found')]
+    #[Route('/{id}', methods: ['GET'])]
+    public function show(int $id): JsonResponse { ... }
+}
+```
+
+Swagger UI will be available at `/api/doc`.
+
+> **PHP/Symfony note:** NelmioApiDocBundle uses the `zircote/swagger-php` library for OpenAPI attributes. `#[OA\Response]` is analogous to `@ApiResponse` in SpringDoc. Swagger UI is served at `/api/doc` instead of `/swagger-ui.html`.
+
+### 6. Verify
+
+```bash
+# Test validation - should return 422
 curl -X POST http://localhost:8080/api/v1/shipments \
   -H "Content-Type: application/json" \
-  -d '{"destination_city": "Rome", "weight_kg": 3.0, "status": "planned", "shippingDate": "01-Apr-2025"}'
+  -d '{"destination_city": "", "weight_kg": -5, "status": "planned"}'
+
+# Test Swagger UI
+open http://localhost:8080/api/doc
 
 # Run tests
 php bin/phpunit

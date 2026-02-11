@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Enum\ShipmentStatus;
 use App\Repository\ShipmentRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -21,8 +22,8 @@ class Shipment
     #[ORM\Column]
     private float $weight;
 
-    #[ORM\Column(length: 50)]
-    private string $status;
+    #[ORM\Column(length: 50, enumType: ShipmentStatus::class)]
+    private ShipmentStatus $status;
 
     #[ORM\Column(type: Types::DATE_MUTABLE)]
     private \DateTimeInterface $shippingDate;
@@ -54,12 +55,12 @@ class Shipment
         return $this;
     }
 
-    public function getStatus(): string
+    public function getStatus(): ShipmentStatus
     {
         return $this->status;
     }
 
-    public function setStatus(string $status): static
+    public function setStatus(ShipmentStatus $status): static
     {
         $this->status = $status;
         return $this;
