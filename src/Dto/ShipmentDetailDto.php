@@ -22,8 +22,9 @@ readonly class ShipmentDetailDto
 
         public ShipmentStatus $status,
 
-        #[Context([DateTimeNormalizer::FORMAT_KEY => 'd-M-Y'])]
-        public \DateTimeInterface $shippingDate,
+        #[SerializedName('shipping_date')]
+        #[Context([DateTimeNormalizer::FORMAT_KEY => 'd-m-Y'])]
+        public ?\DateTimeInterface $shippingDate = null,
 
         #[Ignore]
         public ?string $internalNotes = null,

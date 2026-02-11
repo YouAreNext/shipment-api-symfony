@@ -1,8 +1,22 @@
-# Lab 3: Validation and API Documentation
+# Training Instructions
 
-## Objective
+## Lab 1: Basic CRUD (Recap)
 
-Add input validation and auto-generated API documentation.
+- **Setup**: Created `Shipment` entity and `ShipmentController`.
+- **Implementation**: Implemented GET and POST endpoints.
+- **Bonuses**: "Handle with Care" (fragile field) and "Teapot Challenge".
+
+## Lab 2: Enums and JSON (Recap)
+
+- **Enums**: Created `ShipmentStatus` (`PLANNED`, `CONFIRMED`, `SHIPPED`, `DELIVERED`).
+- **JSON**: Used `#[SerializedName]` for field renaming and `#[Ignore]` for hiding sensitive data.
+- **Bonus**: Custom denormalizer for field aliases.
+
+---
+
+## Lab 3: Validation and API Documentation
+
+**Objective**: Implement constraint-based validation on the API input (DTO) to automatically reject invalid requests, and generate a live, interactive contract (Swagger UI) from your PHP code.
 
 ## Prerequisites
 

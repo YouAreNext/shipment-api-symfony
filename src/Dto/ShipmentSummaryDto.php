@@ -2,8 +2,9 @@
 
 namespace App\Dto;
 
-use App\Enum\ShipmentStatus;
+use Symfony\Component\Serializer\Attribute\Context;
 use Symfony\Component\Serializer\Attribute\SerializedName;
+use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
 
 readonly class ShipmentSummaryDto
 {
@@ -14,6 +15,11 @@ readonly class ShipmentSummaryDto
         #[SerializedName('destination_city')]
         public string $destination,
 
-        public ShipmentStatus $status,
+        #[SerializedName('weight_kg')]
+        public float $weight,
+
+        #[SerializedName('shipping_date')]
+        #[Context([DateTimeNormalizer::FORMAT_KEY => 'd-m-Y'])]
+        public ?\DateTimeInterface $shippingDate = null,
     ) {}
 }
