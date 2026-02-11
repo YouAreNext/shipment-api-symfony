@@ -1,15 +1,15 @@
-# Lab 3: Validation and API Documentation
+# Lab 4: External API Integration
 
 ## Objective
 
-Add input validation and auto-generated API documentation.
+Learn to call external HTTP APIs and handle responses using Symfony HttpClient.
 
 ## Prerequisites
 
-Make sure Lab 2 is complete and working:
+Make sure Lab 3 is complete and working. Start **both** database and external API mock:
 
 ```bash
-docker compose up -d training-database
+docker compose up -d training-database external-legacy-api
 php bin/console doctrine:schema:update --force
 php bin/console doctrine:fixtures:load --no-interaction
 php -S localhost:8080 -t public
@@ -17,116 +17,97 @@ php -S localhost:8080 -t public
 
 ## Tasks
 
-### 1. Add Validation Constraints
+### 1. Add LEGACY_API_URL to `.env`
 
-Update `ShipmentDetailDto` with Symfony Validator constraints:
+```
+LEGACY_API_URL=http://localhost:8081
+```
+
+### 2. Configure a Scoped HTTP Client
+
+Add to `config/packages/framework.yaml`:
+
+```yaml
+framework:
+    http_client:
+        scoped_clients:
+            legacy.client:
+                base_uri: '%env(LEGACY_API_URL)%'
+                timeout: 5
+                max_duration: 5
+```
+
+> **PHP/Symfony note:** Scoped clients let you configure named HTTP clients with different base URIs and timeouts in YAML. The client is automatically injected by variable name (`$legacyClient`). In Spring Boot, you'd manually create a `WebClient`/`RestClient` bean.
+
+### 3. Create the Legacy Client
+
+Create `src/Client/LegacyClient.php`:
 
 ```php
-use Symfony\Component\Validator\Constraints as Assert;
-
-readonly class ShipmentDetailDto
+class LegacyClient
 {
     public function __construct(
-        #[SerializedName('shipment_id')]
-        public ?int $id,
-
-        #[Assert\NotBlank(message: 'Destination is required')]
-        #[SerializedName('destination_city')]
-        public string $destination,
-
-        #[Assert\Positive(message: 'Weight must be positive')]
-        #[SerializedName('weight_kg')]
-        public float $weight,
-
-        #[Assert\NotNull(message: 'Status is required')]
-        public ShipmentStatus $status,
-
-        // ...
+        private HttpClientInterface $legacyClient,
     ) {}
-}
-```
 
-> **PHP/Symfony note:** Symfony Validator constraints (`#[Assert\NotBlank]`) are almost identical to Jakarta Bean Validation (`@NotBlank`). Same concepts, different syntax — PHP attributes vs Java annotations.
-
-### 2. Apply Validation in the Controller
-
-Use `#[MapRequestPayload]` for automatic deserialization + validation:
-
-```php
-use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-
-#[Route('', methods: ['POST'])]
-public function create(#[MapRequestPayload] ShipmentDetailDto $dto): JsonResponse
-{
-    // dto is already deserialized and validated
-    // If validation fails, Symfony automatically returns 422
-}
-```
-
-> **PHP/Symfony note:** `#[MapRequestPayload]` (Symfony 6.3+) is the equivalent of `@Valid @RequestBody` in Spring. It combines deserialization and validation in one step. On failure, it throws `ValidationFailedException` instead of Spring's `MethodArgumentNotValidException`.
-
-### 3. Create an Exception Listener
-
-Create `src/EventListener/ExceptionListener.php` to handle errors uniformly:
-
-```php
-use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpKernel\Event\ExceptionEvent;
-use Symfony\Component\HttpKernel\KernelEvents;
-
-#[AsEventListener(event: KernelEvents::EXCEPTION)]
-class ExceptionListener
-{
-    public function onKernelException(ExceptionEvent $event): void
+    public function getShipmentInfo(string $trackingId): array
     {
-        // Handle NotFoundHttpException -> 404
-        // Handle ValidationFailedException -> 422
-        // Handle other exceptions -> 500
+        $response = $this->legacyClient->request('GET', '/api/legacy/shipments/' . $trackingId);
+        return $response->toArray();
     }
 }
 ```
 
-> **PHP/Symfony note:** Symfony uses the Kernel Event system instead of Spring's `@RestControllerAdvice`. You subscribe to `kernel.exception` events using `#[AsEventListener]`. This is more explicit — you must subscribe to the event, whereas Spring uses a declarative annotation-based approach.
+> **PHP/Symfony note:** Key differences from Java's `HttpClient`:
+> - **Lazy responses**: `$response->toArray()` does not block until called. You can fire multiple requests in parallel.
+> - **Auto-exceptions**: Symfony HttpClient throws exceptions on 4xx/5xx automatically when accessing the response body. In Java, you must check the status code manually.
+> - **`MockHttpClient`**: Symfony provides a built-in mock client for unit tests — no Mockito needed.
 
-### 4. Install NelmioApiDocBundle
+### 4. Create WireMock Mappings
 
-```bash
-composer require nelmio/api-doc-bundle
-```
+Create mock responses in `mock-data/wiremock/mappings/`:
 
-### 5. Add OpenAPI Annotations
-
-```php
-use OpenApi\Attributes as OA;
-
-#[OA\Tag(name: 'Shipments')]
-class ShipmentController
+**`legacy-success.json`** — returns shipment info for any tracking ID:
+```json
 {
-    #[OA\Response(response: 200, description: 'List of all shipments')]
-    #[Route('', methods: ['GET'])]
-    public function index(): JsonResponse { ... }
-
-    #[OA\Response(response: 200, description: 'Shipment details')]
-    #[OA\Response(response: 404, description: 'Shipment not found')]
-    #[Route('/{id}', methods: ['GET'])]
-    public function show(int $id): JsonResponse { ... }
+  "request": { "method": "GET", "urlPattern": "/api/legacy/shipments/.*" },
+  "response": { "status": 200, "jsonBody": { "trackingId": "ABC123", "carrier": "DHL" } }
 }
 ```
 
-Swagger UI will be available at `/api/doc`.
+**`legacy-slow-tokyo.json`** — simulates a timeout for Tokyo shipments:
+```json
+{
+  "request": { "method": "GET", "url": "/api/legacy/shipments/tokyo" },
+  "response": { "status": 200, "fixedDelayMilliseconds": 10000 }
+}
+```
 
-> **PHP/Symfony note:** NelmioApiDocBundle uses the `zircote/swagger-php` library for OpenAPI attributes. `#[OA\Response]` is analogous to `@ApiResponse` in SpringDoc. Swagger UI is served at `/api/doc` instead of `/swagger-ui.html`.
+### 5. Integrate into ShipmentService
 
-### 6. Verify
+Call `LegacyClient` when retrieving shipment details. Handle timeouts and errors gracefully.
+
+### 6. Write Tests with MockHttpClient
+
+```php
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+$mockClient = new MockHttpClient([
+    new MockResponse(json_encode(['trackingId' => 'ABC', 'carrier' => 'DHL'])),
+]);
+```
+
+> **PHP/Symfony note:** `MockHttpClient` is built into Symfony — no need for a separate mock framework.
+
+### 7. Verify
 
 ```bash
-# Test validation - should return 422
-curl -X POST http://localhost:8080/api/v1/shipments \
-  -H "Content-Type: application/json" \
-  -d '{"destination_city": "", "weight_kg": -5, "status": "planned"}'
+# Test with WireMock running
+curl http://localhost:8080/api/v1/shipments/1
 
-# Test Swagger UI
-open http://localhost:8080/api/doc
+# Test timeout (if integrated)
+curl http://localhost:8080/api/v1/shipments/tokyo-shipment
 
 # Run tests
 php bin/phpunit

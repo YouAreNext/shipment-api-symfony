@@ -1,0 +1,10 @@
+nelmio_api_doc:
+    documentation:
+        info:
+            title: Shipment API
+            description: REST API for managing shipments — Symfony 7.4 Training
+            version: 1.0.0
+    areas:
+        default:
+            path_patterns:
+                - ^/api

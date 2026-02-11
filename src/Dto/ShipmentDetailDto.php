@@ -7,23 +7,27 @@ use Symfony\Component\Serializer\Attribute\Context;
 use Symfony\Component\Serializer\Attribute\Ignore;
 use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Serializer\Normalizer\DateTimeNormalizer;
+use Symfony\Component\Validator\Constraints as Assert;
 
 readonly class ShipmentDetailDto
 {
     public function __construct(
         #[SerializedName('shipment_id')]
-        public ?int $id,
+        public ?int $id = null,
 
+        #[Assert\NotBlank(message: 'Destination is required')]
         #[SerializedName('destination_city')]
-        public string $destination,
+        public string $destination = '',
 
+        #[Assert\Positive(message: 'Weight must be positive')]
         #[SerializedName('weight_kg')]
-        public float $weight,
+        public float $weight = 0,
 
-        public ShipmentStatus $status,
+        #[Assert\NotNull(message: 'Status is required')]
+        public ShipmentStatus $status = ShipmentStatus::PLANNED,
 
         #[Context([DateTimeNormalizer::FORMAT_KEY => 'd-M-Y'])]
-        public \DateTimeInterface $shippingDate,
+        public ?\DateTimeInterface $shippingDate = null,
 
         #[Ignore]
         public ?string $internalNotes = null,
