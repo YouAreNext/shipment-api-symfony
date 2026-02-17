@@ -1,0 +1,660 @@
+{
+	"info": {
+		"name": "Shipment API Symfony",
+		"description": "Test collection for Shipment API Symfony training course.\n\nOrganized by lab — each folder tests what was built in that lab.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:8080",
+			"type": "string"
+		},
+		{
+			"key": "newId",
+			"value": "",
+			"type": "string"
+		}
+	],
+	"item": [
+		{
+			"name": "Lab 1 — Basic CRUD",
+			"description": "Tests for Lab 1 results (branch: lab2-start).\n\nBasic CRUD operations with raw JSON fields (camelCase, no serialization attributes).",
+			"item": [
+				{
+					"name": "1. Create Shipment",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 201 Created', function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test('Response has shipment data', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.destination).to.equal('Rome');",
+									"    pm.expect(body.weight).to.equal(3.0);",
+									"    pm.expect(body.status).to.equal('planned');",
+									"});",
+									"",
+									"// Save ID for next requests",
+									"const body = pm.response.json();",
+									"if (body.id) {",
+									"    pm.collectionVariables.set('newId', body.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination\": \"Rome\",\n    \"weight\": 3.0,\n    \"status\": \"planned\",\n    \"shippingDate\": \"2025-03-01\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "2. Get All Shipments",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 200 OK', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('List should not be empty', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.length).to.be.above(0);",
+									"});",
+									"",
+									"pm.test('First element has id and destination', function () {",
+									"    const first = pm.response.json()[0];",
+									"    pm.expect(first.id).to.not.be.undefined;",
+									"    pm.expect(first.destination).to.not.be.undefined;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "3. Get One Shipment",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 200 OK', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Has full detail fields', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.id).to.not.be.undefined;",
+									"    pm.expect(body.destination).to.not.be.undefined;",
+									"    pm.expect(body.weight).to.not.be.undefined;",
+									"    pm.expect(body.status).to.not.be.undefined;",
+									"    pm.expect(body.shippingDate).to.not.be.undefined;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments/{{newId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments", "{{newId}}"]
+						}
+					}
+				},
+				{
+					"name": "4. Test Error 404",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 404 Not Found', function () {",
+									"    pm.response.to.have.status(404);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments/99999",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments", "99999"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "Lab 2 — Serialization",
+			"description": "Tests for Lab 2 results (branch: lab3-start).\n\nJSON field renaming (#[SerializedName]), hidden fields (#[Ignore]), date formatting (#[Context]), ShipmentStatus enum.",
+			"item": [
+				{
+					"name": "1. Create Shipment (renamed fields)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 201 Created', function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test('JSON uses renamed fields', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.shipment_id).to.not.be.undefined;",
+									"    pm.expect(body.destination_city).to.equal('Marseille');",
+									"    pm.expect(body.weight_kg).to.equal(19.5);",
+									"    pm.expect(body.shipping_date).to.equal('25-12-2023');",
+									"});",
+									"",
+									"pm.test('Hidden field (internalNotes) is NOT in response', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.internalNotes).to.be.undefined;",
+									"    pm.expect(body.internal_notes).to.be.undefined;",
+									"});",
+									"",
+									"// Save ID for next requests",
+									"const body = pm.response.json();",
+									"if (body.shipment_id) {",
+									"    pm.collectionVariables.set('newId', body.shipment_id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination_city\": \"Marseille\",\n    \"weight_kg\": 19.5,\n    \"status\": \"pending\",\n    \"shipping_date\": \"25-12-2023\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "2. Get All — check renamed fields",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 200 OK', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Uses snake_case field names', function () {",
+									"    const first = pm.response.json()[0];",
+									"    pm.expect(first.shipment_id).to.not.be.undefined;",
+									"    pm.expect(first.destination_city).to.not.be.undefined;",
+									"    pm.expect(first.weight_kg).to.not.be.undefined;",
+									"    pm.expect(first.shipping_date).to.not.be.undefined;",
+									"});",
+									"",
+									"pm.test('Old camelCase fields are gone', function () {",
+									"    const first = pm.response.json()[0];",
+									"    pm.expect(first.id).to.be.undefined;",
+									"    pm.expect(first.destination).to.be.undefined;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "3. Get One — check date format + enum",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 200 OK', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Date is in dd-mm-YYYY format', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.shipping_date).to.match(/^\\d{2}-\\d{2}-\\d{4}$/);",
+									"});",
+									"",
+									"pm.test('Status is a lowercase string (enum value)', function () {",
+									"    const body = pm.response.json();",
+									"    const validStatuses = ['pending', 'shipped', 'planned', 'confirmed', 'delivered'];",
+									"    pm.expect(validStatuses).to.include(body.status);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments/{{newId}}",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments", "{{newId}}"]
+						}
+					}
+				},
+				{
+					"name": "4. Test Hidden Field (#[Ignore])",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 200 OK', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('internalNotes is NOT exposed in list', function () {",
+									"    const items = pm.response.json();",
+									"    const first = items[0];",
+									"    pm.expect(first.internalNotes).to.be.undefined;",
+									"    pm.expect(first.internal_notes).to.be.undefined;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "5. Test Invalid Enum Status",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Should reject invalid status', function () {",
+									"    const status = pm.response.code;",
+									"    pm.expect(status).to.be.oneOf([400, 422]);",
+									"});",
+									"",
+									"pm.test('Should NOT be 500', function () {",
+									"    pm.expect(pm.response.code).to.not.equal(500);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination_city\": \"Bordeaux\",\n    \"weight_kg\": 5.0,\n    \"status\": \"FOO_INVALID_STATUS\",\n    \"shipping_date\": \"25-12-2023\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "Lab 3 — Validation & API Docs",
+			"description": "Tests for Lab 3 results (branch: lab4-start).\n\nInput validation (#[Assert\\*]), #[MapRequestPayload], ExceptionListener, Swagger UI.",
+			"item": [
+				{
+					"name": "1. Create valid shipment",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 201 Created', function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test('Shipment data is correct', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.destination_city).to.equal('Lyon');",
+									"    pm.expect(body.weight_kg).to.equal(8.0);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination_city\": \"Lyon\",\n    \"weight_kg\": 8.0,\n    \"status\": \"planned\",\n    \"shipping_date\": \"15-06-2025\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "2. Test empty destination (422)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 422', function () {",
+									"    pm.response.to.have.status(422);",
+									"});",
+									"",
+									"pm.test('Error mentions destination', function () {",
+									"    const body = pm.response.json();",
+									"    const errors = body.errors || [];",
+									"    const hasDestError = errors.some(e => e.message.toLowerCase().includes('destination'));",
+									"    pm.expect(hasDestError).to.be.true;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination_city\": \"\",\n    \"weight_kg\": 5.0,\n    \"status\": \"planned\",\n    \"shipping_date\": \"25-12-2023\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "3. Test negative weight (422)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 422', function () {",
+									"    pm.response.to.have.status(422);",
+									"});",
+									"",
+									"pm.test('Error mentions weight', function () {",
+									"    const body = pm.response.json();",
+									"    const errors = body.errors || [];",
+									"    const hasWeightError = errors.some(e => e.message.toLowerCase().includes('weight'));",
+									"    pm.expect(hasWeightError).to.be.true;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination_city\": \"Bordeaux\",\n    \"weight_kg\": -10.5,\n    \"status\": \"planned\",\n    \"shipping_date\": \"25-12-2023\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "4. Test multiple validation errors (422)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 422', function () {",
+									"    pm.response.to.have.status(422);",
+									"});",
+									"",
+									"pm.test('Multiple errors returned', function () {",
+									"    const body = pm.response.json();",
+									"    const errors = body.errors || [];",
+									"    pm.expect(errors.length).to.be.above(1);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination_city\": \"\",\n    \"weight_kg\": -10.5,\n    \"status\": \"planned\",\n    \"shipping_date\": \"25-12-2023\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "5. Test 404 returns JSON (not HTML)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 404', function () {",
+									"    pm.response.to.have.status(404);",
+									"});",
+									"",
+									"pm.test('Response is JSON (not HTML)', function () {",
+									"    pm.response.to.have.header('Content-Type', /application\\/json/);",
+									"});",
+									"",
+									"pm.test('Has error message', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.error).to.not.be.undefined;",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments/99999",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments", "99999"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "Lab 4 — External API Integration",
+			"description": "Tests for Lab 4 results (branch: lab5-start).\n\nLegacyClient, WireMock, timeouts, graceful degradation.\n\nRequires: docker compose up -d training-database external-legacy-api",
+			"item": [
+				{
+					"name": "1. Create shipment — legacy success (Paris)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 201 Created', function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test('Shipment is saved', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.shipment_id).to.not.be.undefined;",
+									"    pm.expect(body.destination_city).to.equal('Paris');",
+									"});",
+									"",
+									"pm.test('Response is fast (legacy responded quickly)', function () {",
+									"    pm.expect(pm.response.responseTime).to.be.below(3000);",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination_city\": \"Paris\",\n    \"weight_kg\": 10.0,\n    \"status\": \"pending\",\n    \"shipping_date\": \"25-12-2023\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				},
+				{
+					"name": "2. Create shipment — legacy timeout (Tokyo)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Response status is 201 Created (graceful degradation)', function () {",
+									"    pm.response.to.have.status(201);",
+									"});",
+									"",
+									"pm.test('Shipment is saved despite timeout', function () {",
+									"    const body = pm.response.json();",
+									"    pm.expect(body.shipment_id).to.not.be.undefined;",
+									"    pm.expect(body.destination_city).to.equal('Tokyo');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"destination_city\": \"Tokyo\",\n    \"weight_kg\": 50.0,\n    \"status\": \"pending\",\n    \"shipping_date\": \"25-12-2023\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/v1/shipments",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "v1", "shipments"]
+						}
+					}
+				}
+			]
+		}
+	]
+}
